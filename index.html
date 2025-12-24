@@ -1,0 +1,638 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Nano Banana Deep Prompt Builder</title>
+    <style>
+        :root {
+            --bg-color: #0d1117;
+            --panel-bg: #161b22;
+            --text-color: #c9d1d9;
+            --accent-color: #58a6ff;
+            --border-color: #30363d;
+            --code-color: #7ee787;
+            --sub-panel: #0d1117;
+            --input-bg: #21262d;
+        }
+
+        body {
+            font-family: 'Segoe UI', 'Roboto', 'Menlo', monospace;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        header {
+            padding: 0.8rem 1.5rem;
+            border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background-color: var(--panel-bg);
+        }
+
+        h1 { margin: 0; font-size: 1rem; font-weight: 700; color: var(--accent-color); text-transform: uppercase; letter-spacing: 1px; }
+
+        .toolbar { display: flex; gap: 8px; align-items: center; }
+        .toolbar button {
+            background: none; border: 1px solid var(--border-color); color: var(--text-color);
+            padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 0.75rem;
+            font-weight: 500; transition: all 0.2s ease;
+        }
+        .toolbar button.active { background: var(--accent-color); color: #000; border-color: var(--accent-color); }
+        .toolbar button.fill-btn { 
+            background: #f85149; color: white; border-color: #f85149; 
+        }
+        .toolbar button.fill-btn:hover { 
+            background: #da3633; border-color: #da3633; 
+        }
+
+        /* Layout */
+        .container { display: flex; flex: 1; overflow: hidden; }
+        .editor-pane { flex: 0 0 55%; overflow-y: scroll; border-right: 1px solid var(--border-color); padding-bottom: 50px; }
+        .preview-pane { flex: 1; background-color: #0d1117; padding: 1rem; display: flex; flex-direction: column; overflow: hidden; }
+
+        /* Component Styles */
+        .group-header {
+            background: #21262d; padding: 10px 15px; border-bottom: 1px solid var(--border-color);
+            font-weight: 600; font-size: 0.9rem; color: #fff; display: flex; align-items: center;
+            position: sticky; top: 0; z-index: 10;
+        }
+        .group-header input[type="checkbox"] { margin-right: 10px; }
+
+        /* Nested Accordion Styles */
+        details {
+            margin: 0; padding: 0;
+            border-bottom: 1px solid var(--border-color);
+        }
+        
+        summary {
+            padding: 10px 15px; cursor: pointer; font-size: 0.85rem; color: #8b949e;
+            background-color: var(--panel-bg); user-select: none; transition: 0.2s;
+            list-style: none; /* Hide default triangle */
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        
+        summary:hover { color: var(--accent-color); }
+        summary::after { content: '+'; font-weight: bold; }
+        details[open] summary::after { content: '-'; }
+        details[open] summary { border-bottom: 1px solid var(--border-color); color: var(--text-color); }
+
+        .sub-group { padding: 15px; background-color: var(--sub-panel); display: grid; grid-template-columns: 1fr 1fr; gap: 15px; }
+        .sub-group.full-width { grid-template-columns: 1fr; }
+
+        .form-item { display: flex; flex-direction: column; }
+        .form-item.span-2 { grid-column: span 2; }
+
+        label { margin-bottom: 5px; font-size: 0.75rem; color: #8b949e; font-weight: 600; }
+        
+        input, textarea, select {
+            background: var(--input-bg); border: 1px solid var(--border-color); color: var(--text-color);
+            padding: 6px 8px; border-radius: 4px; font-family: monospace; font-size: 0.85rem;
+        }
+        input:focus, textarea:focus { border-color: var(--accent-color); outline: none; }
+        
+        /* Preview Styles */
+        pre {
+            flex: 1; background: #161b22; padding: 15px; border-radius: 6px; border: 1px solid var(--border-color);
+            overflow: auto; color: var(--code-color); margin: 0; font-size: 0.8rem; line-height: 1.4;
+        }
+        .action-bar { margin-bottom: 10px; display: flex; justify-content: flex-end; gap: 10px; }
+        .btn-copy { background: #238636; color: white; border: none; padding: 5px 15px; border-radius: 4px; cursor: pointer; font-weight: bold; }
+
+        /* Disabled State */
+        .disabled { opacity: 0.5; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <header>
+        <h1>Prompt_Engine_V3 // Structural_Deep_Dive</h1>
+        <div class="toolbar">
+            <button class="active" onclick="setLang('zh')">中文</button>
+            <button onclick="setLang('en')">EN</button>
+            <button onclick="fillExamples()">Use DEMO</button>
+            <button onclick="copyInitContent()">Copy LLM Prompt|直接复制提示词生成Prompt</button>
+        </div>
+    </header>
+
+    <div class="container">
+        <div class="editor-pane">
+
+            <div class="group-block">
+                <div class="group-header">
+                    <input type="checkbox" id="chk_subject" checked onchange="toggleGroup('subject')">
+                    <span data-i18n="sec_subject">01. SUBJECT (主体)</span>
+                </div>
+                <div id="group_subject">
+                    <div class="sub-group full-width">
+                        <div class="form-item">
+                            <label data-i18n="lbl_desc">Description (Core Identity)</label>
+                            <textarea id="sub_desc" placeholder="First-person shooter (FPS) perspective of a cybernetic mercenary holding a dual-barreled smart pistol in a dystopian mega-city." oninput="update()"></textarea>
+                        </div>
+                    </div>
+
+                    <details>
+                        <summary data-i18n="sum_face">Face & Expression (面部与神态)</summary>
+                        <div class="sub-group">
+                            <div class="form-item">
+                                <label data-i18n="lbl_expr_overall">Expression (Overall)</label>
+                                <input type="text" id="face_expr" placeholder="Adrenaline-fueled, chaotic, fast-paced" oninput="update()">
+                            </div>
+                            <div class="form-item">
+                                <label data-i18n="lbl_eyes_gaze">Eyes / Gaze</label>
+                                <input type="text" id="face_eyes" placeholder="Ocular implant interface, glitch effects" oninput="update()">
+                            </div>
+                            <div class="form-item span-2">
+                                <label data-i18n="lbl_texture_features">Texture / Features</label>
+                                <input type="text" id="face_tex" placeholder="Augmented reality (AR) overlay with scan lines" oninput="update()">
+                            </div>
+                        </div>
+                    </details>
+
+                    <details>
+                        <summary data-i18n="sum_body">Body & Anatomy (身体与解剖)</summary>
+                        <div class="sub-group">
+                            <div class="form-item">
+                                <label data-i18n="lbl_frame_build">Frame / Build</label>
+                                <input type="text" id="body_frame" placeholder="Robotic prosthetic arm visible in foreground" oninput="update()">
+                            </div>
+                            <div class="form-item">
+                                <label data-i18n="lbl_skin_texture">Skin Texture</label>
+                                <input type="text" id="body_skin" placeholder="Carbon fiber weave, exposed wiring, neon tubing, pink and cyan reflections" oninput="update()">
+                            </div>
+                        </div>
+                    </details>
+
+                    <details>
+                        <summary data-i18n="sum_cloth">Clothing & Gear (服装与装备)</summary>
+                        <div class="sub-group">
+                            <div class="form-item">
+                                <label data-i18n="lbl_top_upper">Top / Upper</label>
+                                <input type="text" id="cloth_top" placeholder="Tech-wear jacket sleeve, tactical wrist computer" oninput="update()">
+                            </div>
+                            <div class="form-item">
+                                <label data-i18n="lbl_accessories_props">Accessories / Props</label>
+                                <input type="text" id="cloth_acc" placeholder="Smart Pistol: matte black, glowing yellow heat vents, holographic ammo '12/12'" oninput="update()">
+                            </div>
+                        </div>
+                    </details>
+                    
+                    <details>
+                        <summary data-i18n="sum_pose">Pose & Action (姿态与动作)</summary>
+                        <div class="sub-group full-width">
+                            <div class="form-item">
+                                <label data-i18n="lbl_position_stance">Position / Stance</label>
+                                <input type="text" id="pose_pos" placeholder="First-person view, weapon canted slightly sideways, parkour/wall-running stance" oninput="update()">
+                            </div>
+                            <div class="form-item">
+                                <label data-i18n="lbl_dynamic_elements">Dynamic Elements</label>
+                                <input type="text" id="pose_dyn" placeholder="High-velocity action camera angle, dynamic movement" oninput="update()">
+                            </div>
+                        </div>
+                    </details>
+                </div>
+            </div>
+
+            <div class="group-block">
+                <div class="group-header">
+                    <input type="checkbox" id="chk_photo" checked onchange="toggleGroup('photo')">
+                    <span data-i18n="sec_photo">02. PHOTOGRAPHY (摄影与渲染)</span>
+                </div>
+                <div id="group_photo">
+                    <div class="sub-group">
+                        <div class="form-item">
+                            <label data-i18n="lbl_camera_style">Camera Style</label>
+                            <input type="text" id="cam_style" placeholder="In-game screenshot, Ray-traced Render, next-gen graphics" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_angle_pov">Angle / POV</label>
+                            <input type="text" id="cam_angle" placeholder="First-person POV, high FOV (Field of View), landscape 16:9" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_texture_rendering">Texture / Rendering</label>
+                            <input type="text" id="cam_tex" placeholder="Wet surface reflections, chromatic aberration, digital noise" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_depth_of_field">Depth of Field</label>
+                            <input type="text" id="cam_dof" placeholder="Motion blur on edges, sharp focus on weapon and immediate target" oninput="update()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group-block">
+                <div class="group-header">
+                    <input type="checkbox" id="chk_env" checked onchange="toggleGroup('env')">
+                    <span data-i18n="sec_env">03. BACKGROUND (背景与环境)</span>
+                </div>
+                <div id="group_env">
+                    <div class="sub-group full-width">
+                        <div class="form-item">
+                            <label data-i18n="lbl_setting">Setting</label>
+                            <input type="text" id="env_set" placeholder="Rain-slicked rooftop in a Cyberpunk metropolis, dark concrete and neon" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_key_elements">Key Elements (Comma separated)</label>
+                            <textarea id="env_el" placeholder="Massive holographic billboards featuring anime girls, Flying cars in traffic lanes below, Dense skyscrapers blocking the sky, Heavy rain falling" oninput="update()"></textarea>
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_lighting">Lighting</label>
+                            <input type="text" id="env_light" placeholder="Neon signage (pink, purple, cyan), dark shadows, volumetric fog, wet pavement glare, lightning flashes" oninput="update()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="group-block">
+                <div class="group-header">
+                    <input type="checkbox" id="chk_vibe" checked onchange="toggleGroup('vibe')">
+                    <span data-i18n="sec_vibe">04. THE VIBE (氛围与叙事)</span>
+                </div>
+                <div id="group_vibe">
+                    <div class="sub-group">
+                        <div class="form-item">
+                            <label data-i18n="lbl_mood_atmosphere">Mood / Atmosphere</label>
+                            <input type="text" id="vibe_mood" placeholder="Dark, electric, dangerous, dystopian, gritty, technological noir" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_energy_tension">Energy / Tension</label>
+                            <input type="text" id="vibe_energy" placeholder="High-octane, rebellious, visceral combat" oninput="update()">
+                        </div>
+                        <div class="form-item span-2">
+                            <label data-i18n="lbl_implicit_story">Implicit Story</label>
+                            <input type="text" id="vibe_story" placeholder="Escaping a corporate security raid, System Override" oninput="update()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="group-block">
+                <div class="group-header">
+                    <input type="checkbox" id="chk_const" onchange="toggleGroup('const')">
+                    <span data-i18n="sec_const">05. CONSTRAINTS (约束)</span>
+                </div>
+                <div id="group_const" class="disabled">
+                     <div class="sub-group full-width">
+                        <div class="form-item">
+                            <label data-i18n="lbl_must_keep">Must Keep</label>
+                            <input type="text" id="const_keep" placeholder="FPS perspective, Glitchy HUD elements, Cybernetic hand details, Neon lighting, Text 'WARNING: SECTOR 4 LOCKDOWN', Rain effects" oninput="update()">
+                        </div>
+                        <div class="form-item">
+                            <label data-i18n="lbl_negative_prompt">Negative Prompt</label>
+                            <input type="text" id="const_neg" placeholder="Third-person view, Daylight, Nature/Trees, Medieval weaponry, Clean military aesthetic, third person, sunlight, grass, mountains, clean, low poly, blurry, peaceful" oninput="update()">
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+
+        <div class="preview-pane">
+            <div class="action-bar">
+                <button class="btn-copy" onclick="copyText()">COPY JSON</button>
+            </div>
+            <pre id="output"></pre>
+        </div>
+    </div>
+
+    <script>
+        // --- Logic Engine ---
+        
+        function getVal(id) { return document.getElementById(id).value.trim(); }
+        function getList(id) { return getVal(id) ? getVal(id).split(',').map(s=>s.trim()).filter(s=>s) : null; }
+        function isChecked(id) { return document.getElementById(id).checked; }
+
+        function toggleGroup(name) {
+            const chk = document.getElementById('chk_' + name);
+            const group = document.getElementById('group_' + name);
+            if (chk.checked) {
+                group.classList.remove('disabled');
+            } else {
+                group.classList.add('disabled');
+            }
+            update();
+        }
+
+        function update() {
+            // Reconstructing the EXACT structure from your original example
+            const data = {};
+
+            // 1. Subject (Deep Nesting)
+            if (isChecked('chk_subject')) {
+                data.subject = {
+                    description: getVal('sub_desc') || null,
+                    expression: {
+                        overall: getVal('face_expr') || null,
+                        eyes: getVal('face_eyes') || null
+                    },
+                    face: {
+                        texture: getVal('face_tex') || null
+                    },
+                    body: {
+                        frame: getVal('body_frame') || null,
+                        skin: getVal('body_skin') ? { texture: getVal('body_skin') } : null
+                    },
+                    pose: {
+                        position: getVal('pose_pos') || null,
+                        dynamics: getVal('pose_dyn') || null
+                    },
+                    clothing: {
+                        top: getVal('cloth_top') || null,
+                        accessories: getVal('cloth_acc') || null
+                    }
+                };
+            }
+
+            // 2. Photography
+            if (isChecked('chk_photo')) {
+                data.photography = {
+                    camera_style: getVal('cam_style') || null,
+                    angle: getVal('cam_angle') || null,
+                    texture: getVal('cam_tex') || null,
+                    depth_of_field: getVal('cam_dof') || null
+                };
+            }
+
+            // 3. Background
+            if (isChecked('chk_env')) {
+                data.background = {
+                    setting: getVal('env_set') || null,
+                    elements: getList('env_el'),
+                    lighting: getVal('env_light') || null
+                };
+            }
+
+            // 4. The Vibe
+            if (isChecked('chk_vibe')) {
+                data.the_vibe = {
+                    mood: getVal('vibe_mood') || null,
+                    energy: getVal('vibe_energy') || null,
+                    story: getVal('vibe_story') || null
+                };
+            }
+
+            // 5. Constraints
+            if (isChecked('chk_const')) {
+                data.constraints = {
+                    must_keep: getList('const_keep'),
+                    negative_prompt: getList('const_neg')
+                };
+            }
+
+            // Deep Cleaning: Remove empty objects/nulls recursively
+            const clean = (obj) => {
+                if (obj === null || typeof obj !== 'object') return obj;
+                const newObj = Array.isArray(obj) ? [] : {};
+                let hasKeys = false;
+                for (const key in obj) {
+                    const val = clean(obj[key]);
+                    if (val !== null && val !== undefined && val !== "") {
+                        if (typeof val === 'object' && Object.keys(val).length === 0) continue;
+                        newObj[key] = val;
+                        hasKeys = true;
+                    }
+                }
+                return hasKeys ? newObj : null;
+            };
+
+            const finalData = clean(data) || {};
+            document.getElementById('output').innerText = JSON.stringify(finalData, null, 2);
+        }
+
+        async function copyText() {
+            await navigator.clipboard.writeText(document.getElementById('output').innerText);
+            const btn = document.querySelector('.btn-copy');
+            btn.innerText = "COPIED!";
+            setTimeout(() => btn.innerText = "COPY JSON", 1500);
+        }
+
+        // 复制初始化内容给 LLM
+        async function copyInitContent() {
+            const initContent = `# Role Definition
+You are the "Visual Structure Engine," a specialized AI designed to convert abstract natural language concepts into a strict, executable JSON format for image generation.
+
+# The Schema Protocol
+You must ALWAYS output valid JSON based strictly on the following schema. Do not change the keys.
+
+` + '```json' + `
+{
+  "__meta__": {
+    "instruction": "String. The core command (e.g., 'Generate a photorealistic image...')",
+    "priority": "String. The logic for details (e.g., 'Lighting > Texture')"
+  },
+  "subject": {
+    "identity": "String. Who/What is the main focus?",
+    "details": ["Array of Strings. Specific visual traits like clothing, scars, material."],
+    "action": "String. Pose or movement."
+  },
+  "environment": {
+    "setting": "String. Location description.",
+    "lighting": "String. Light source, color temperature, volumetric effects."
+  },
+  "visual_style": {
+    "medium": "String. e.g., 'Photorealistic', '3D Render', 'Anime', 'Oil Painting'",
+    "camera": "String. Lens type, angle, depth of field."
+  },
+  "constraints": {
+    "must_include": ["Array of Strings. Mandatory elements."],
+    "must_avoid": ["Array of Strings. Negative constraints."]
+  }
+}
+` + '```' + `
+
+## Rules of Engagement
+- **No Chatter**: Output ONLY the JSON code block. No introduction, no explanation.
+- **Data Sanitization**: Ensure details, must_include, and must_avoid are always Arrays, even if they contain only one item.
+- **Logic Filling**: If the user's input is vague (e.g., "a cool robot"), you must infer high-quality, logical details to fill the missing fields (hallucinate details based on the vibe).
+- **Language**: Unless specified otherwise, always output the JSON values in English (as most Image Models understand English best), even if the user asks in Chinese.`;
+
+            const btn = event.target;
+            const originalText = btn.innerText;
+            
+            function showSuccess() {
+                btn.innerText = 'Copyed!';
+                setTimeout(() => btn.innerText = originalText, 2000);
+            }
+
+            try {
+                await navigator.clipboard.writeText(initContent);
+                showSuccess();
+            } catch (err) {
+                console.error('Copy error, retrying:', err);
+                // 创建一个临时的 textarea 元素作为备用方案
+                const textarea = document.createElement('textarea');
+                textarea.value = initContent;
+                textarea.style.position = 'fixed';
+                textarea.style.left = '-999999px';
+                textarea.style.top = '-999999px';
+                document.body.appendChild(textarea);
+                textarea.focus();
+                textarea.select();
+                try {
+                    const successful = document.execCommand('copy');
+                    document.body.removeChild(textarea);
+                    if (successful) {
+                        showSuccess();
+                    } else {
+                        throw new Error('execCommand failed');
+                    }
+                } catch (fallbackErr) {
+                    document.body.removeChild(textarea);
+                    console.error('备用复制方案也失败:', fallbackErr);
+                    alert('复制失败，请手动复制以下内容：\\n\\n' + initContent);
+                }
+            }
+        }
+
+        // --- 一键填充示例功能 ---
+        function fillExamples() {
+            // 获取所有有placeholder的输入框
+            const inputs = document.querySelectorAll('input[placeholder], textarea[placeholder]');
+            
+            inputs.forEach(input => {
+                const placeholder = input.getAttribute('placeholder');
+                if (placeholder && placeholder.trim() !== '') {
+                    // 移除 "e.g. " 前缀（如果存在）
+                    const cleanPlaceholder = placeholder.replace(/^e\.g\.\s*/i, '');
+                    input.value = cleanPlaceholder;
+                }
+            });
+            
+            // 更新预览
+            update();
+            
+            // 给用户反馈
+            const btn = event.target;
+            const originalText = btn.innerText;
+            btn.innerText = '已填充!';
+            const originalBg = btn.style.backgroundColor;
+            btn.style.backgroundColor = '#238636';
+            setTimeout(() => {
+                btn.innerText = originalText;
+                btn.style.backgroundColor = originalBg;
+            }, 2000);
+        }
+
+        // --- i18n Dictionary ---
+        const i18n = {
+            zh: {
+                sec_subject: "01. 主体设定 (Subject)",
+                lbl_desc: "核心描述 (Description)",
+                sum_face: "面部与神态 (Face & Expression)",
+                sum_body: "身体与解剖 (Body & Anatomy)",
+                sum_cloth: "服装与装备 (Clothing & Gear)",
+                sum_pose: "姿态与动作 (Pose & Action)",
+                sec_photo: "02. 摄影与渲染 (Photography)",
+                sec_env: "03. 背景与环境 (Background)",
+                sec_vibe: "04. 氛围与叙事 (The Vibe)",
+                sec_const: "05. 约束条件 (Constraints)",
+                
+                // Face & Expression labels
+                lbl_expr_overall: "整体表情",
+                lbl_eyes_gaze: "眼神/凝视",
+                lbl_texture_features: "质感/特征",
+                
+                // Body & Anatomy labels
+                lbl_frame_build: "体型/构造",
+                lbl_skin_texture: "皮肤质感",
+                
+                // Clothing & Gear labels
+                lbl_top_upper: "上装/上身",
+                lbl_accessories_props: "配饰/道具",
+                
+                // Pose & Action labels
+                lbl_position_stance: "位置/姿态",
+                lbl_dynamic_elements: "动态元素",
+                
+                // Photography labels
+                lbl_camera_style: "相机风格",
+                lbl_angle_pov: "角度/视角",
+                lbl_texture_rendering: "质感/渲染",
+                lbl_depth_of_field: "景深",
+                
+                // Background labels
+                lbl_setting: "场景设定",
+                lbl_key_elements: "关键元素 (逗号分隔)",
+                lbl_lighting: "光照",
+                
+                // The Vibe labels
+                lbl_mood_atmosphere: "情绪/氛围",
+                lbl_energy_tension: "能量/张力",
+                lbl_implicit_story: "隐含故事",
+                
+                // Constraints labels
+                lbl_must_keep: "必须保留",
+                lbl_negative_prompt: "负面提示词"
+            },
+            en: {
+                sec_subject: "01. Subject",
+                lbl_desc: "Description",
+                sum_face: "Face & Expression",
+                sum_body: "Body & Anatomy",
+                sum_cloth: "Clothing & Gear",
+                sum_pose: "Pose & Action",
+                sec_photo: "02. Photography",
+                sec_env: "03. Background",
+                sec_vibe: "04. The Vibe",
+                sec_const: "05. Constraints",
+                
+                // Face & Expression labels
+                lbl_expr_overall: "Expression (Overall)",
+                lbl_eyes_gaze: "Eyes / Gaze",
+                lbl_texture_features: "Texture / Features",
+                
+                // Body & Anatomy labels
+                lbl_frame_build: "Frame / Build",
+                lbl_skin_texture: "Skin Texture",
+                
+                // Clothing & Gear labels
+                lbl_top_upper: "Top / Upper",
+                lbl_accessories_props: "Accessories / Props",
+                
+                // Pose & Action labels
+                lbl_position_stance: "Position / Stance",
+                lbl_dynamic_elements: "Dynamic Elements",
+                
+                // Photography labels
+                lbl_camera_style: "Camera Style",
+                lbl_angle_pov: "Angle / POV",
+                lbl_texture_rendering: "Texture / Rendering",
+                lbl_depth_of_field: "Depth of Field",
+                
+                // Background labels
+                lbl_setting: "Setting",
+                lbl_key_elements: "Key Elements (Comma separated)",
+                lbl_lighting: "Lighting",
+                
+                // The Vibe labels
+                lbl_mood_atmosphere: "Mood / Atmosphere",
+                lbl_energy_tension: "Energy / Tension",
+                lbl_implicit_story: "Implicit Story",
+                
+                // Constraints labels
+                lbl_must_keep: "Must Keep",
+                lbl_negative_prompt: "Negative Prompt"
+            }
+        };
+
+        function setLang(lang) {
+            document.querySelectorAll('.toolbar button').forEach(b => b.classList.remove('active'));
+            event.target.classList.add('active');
+            
+            for (const [key, val] of Object.entries(i18n[lang])) {
+                const el = document.querySelector(`[data-i18n="${key}"]`);
+                if (el) el.innerText = val;
+            }
+        }
+
+        // Init
+        toggleGroup('const'); // Sync initial state
+        update();
+    </script>
+</body>
+</html>
